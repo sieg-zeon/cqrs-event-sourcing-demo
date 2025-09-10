@@ -1,22 +1,25 @@
-import dotenv from "dotenv";
 import express from "express";
 import type mysql from "mysql2/promise";
 import { GetBalanceUsecase } from "../../application/usecase/get-balance-usecase";
 import { ReadModel } from "../../infrastructure/db/read-model";
 import { BalanceQueryService } from "../../infrastructure/query-service/balance-query-service";
-
-dotenv.config();
+import { ConfigService } from "../../shared/config/config.service";
+import { asyncHandler, errorHandler, notFoundHandler } from "../../shared/middleware/error-handler";
 
 const app = express();
 app.use(express.json());
 
+// 設定の取得
+const config = ConfigService.getInstance();
+const mysqlConfig = config.getMysqlConfig();
+
 // 依存関係の初期化
 const readModel = new ReadModel(
-  process.env.MYSQL_HOST!,
-  parseInt(process.env.MYSQL_PORT!),
-  process.env.MYSQL_USER!,
-  process.env.MYSQL_PASSWORD!,
-  process.env.MYSQL_DATABASE!,
+  mysqlConfig.host,
+  mysqlConfig.port,
+  mysqlConfig.user,
+  mysqlConfig.password,
+  mysqlConfig.database,
 );
 const balanceQueryService = new BalanceQueryService();
 let connection: mysql.Connection;
@@ -28,23 +31,27 @@ app.get("/health", (_req, res) => {
 });
 
 // 残高照会エンドポイント
-app.get("/balance", async (req, res) => {
-  try {
+app.get(
+  "/balance",
+  asyncHandler(async (req, res) => {
     const accountId = req.query.account_id as string;
     const result = await getBalanceUsecase.execute(accountId);
     res.json(result);
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
-    res.status(400).json({ error: errorMessage });
-  }
-});
+  }),
+);
+
+// 404ハンドラー
+app.use(notFoundHandler);
+
+// エラーハンドラー（最後に設置）
+app.use(errorHandler);
 
 // 初期化と起動
 export async function startQueryAPI(): Promise<void> {
   connection = await readModel.connect();
   getBalanceUsecase = new GetBalanceUsecase(connection, balanceQueryService);
 
-  const PORT = process.env.QUERY_API_PORT || 3011;
+  const PORT = config.getQueryApiPort();
   app.listen(PORT, () => {
     console.log(`Query API is running on http://localhost:${PORT}`);
   });

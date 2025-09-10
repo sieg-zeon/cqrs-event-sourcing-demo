@@ -83,9 +83,7 @@ describe("CQRS + Event Sourcing E2E Tests", () => {
         })
         .expect(400);
 
-      expect(withdrawResponse.body).toMatchObject({
-        error: expect.stringContaining("Insufficient balance"),
-      });
+      expect(withdrawResponse.body.error.message).toContain("Insufficient balance");
 
       // 3. 残高が変わっていないことを確認
       const balanceResponse = await request(QUERY_API)
@@ -161,7 +159,7 @@ describe("CQRS + Event Sourcing E2E Tests", () => {
         })
         .expect(400);
 
-      expect(negativeResponse.body.error).toContain("positive");
+      expect(negativeResponse.body.error.message).toContain("positive");
 
       // ゼロ金額
       const zeroResponse = await request(COMMAND_API)
@@ -184,7 +182,7 @@ describe("CQRS + Event Sourcing E2E Tests", () => {
         })
         .expect(400);
 
-      expect(noAccountResponse.body.error).toContain("required");
+      expect(noAccountResponse.body.error.message).toContain("required");
 
       // amountなし
       const noAmountResponse = await request(COMMAND_API)
@@ -194,7 +192,7 @@ describe("CQRS + Event Sourcing E2E Tests", () => {
         })
         .expect(400);
 
-      expect(noAmountResponse.body.error).toContain("required");
+      expect(noAmountResponse.body.error.message).toContain("Amount is required");
     });
 
     it("存在しないアカウントの残高照会は0を返す", async () => {

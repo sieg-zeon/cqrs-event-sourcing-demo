@@ -1,4 +1,5 @@
 import type { DepositEvent, DomainEvent, WithdrawEvent } from "./events.type";
+import { InsufficientBalanceError, InvalidAmountError } from "../shared/errors";
 
 export class AccountAggregate {
   private balance: number = 0;
@@ -26,10 +27,10 @@ export class AccountAggregate {
 
   public deposit(amount: number): Omit<DepositEvent, "id" | "createdAt"> {
     if (amount === undefined || amount === null) {
-      throw new Error("Amount is required");
+      throw new InvalidAmountError("Amount is required");
     }
     if (amount <= 0) {
-      throw new Error("Deposit amount must be positive");
+      throw new InvalidAmountError("Deposit amount must be positive");
     }
 
     const event: Omit<DepositEvent, "id" | "createdAt"> = {
@@ -52,16 +53,14 @@ export class AccountAggregate {
 
   public withdraw(amount: number): Omit<WithdrawEvent, "id" | "createdAt"> {
     if (amount === undefined || amount === null) {
-      throw new Error("Amount is required");
+      throw new InvalidAmountError("Amount is required");
     }
     if (amount <= 0) {
-      throw new Error("Withdraw amount must be positive");
+      throw new InvalidAmountError("Withdraw amount must be positive");
     }
 
     if (this.balance < amount) {
-      throw new Error(
-        `Insufficient balance. Current balance: ${this.balance}, Requested: ${amount}`,
-      );
+      throw new InsufficientBalanceError(this.balance, amount);
     }
 
     const event: Omit<WithdrawEvent, "id" | "createdAt"> = {

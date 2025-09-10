@@ -121,7 +121,7 @@ describe("DepositUsecase", () => {
 
   describe("異常系", () => {
     it("accountIdが空の場合エラーになる", async () => {
-      await expect(depositUsecase.execute("", 100)).rejects.toThrow("Account ID is required");
+      await expect(depositUsecase.execute("", 100)).rejects.toThrow("account_id is required");
 
       expect(mockEventRepository.getEventsByAccountId).not.toHaveBeenCalled();
       expect(mockEventRepository.save).not.toHaveBeenCalled();

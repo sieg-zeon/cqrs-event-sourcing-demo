@@ -1,6 +1,7 @@
 import { AccountAggregate } from "../../domain/account-aggregate";
 import type { IEventRepository } from "../../domain/repository/event-repository.interface";
 import type { EventBus } from "../../infrastructure/event-bus";
+import { RequiredFieldError } from "../../shared/errors";
 
 export class WithdrawUsecase {
   constructor(
@@ -14,7 +15,7 @@ export class WithdrawUsecase {
   ): Promise<{ success: boolean; balance: number; event: object }> {
     // 入力検証
     if (!accountId) {
-      throw new Error("Account ID is required");
+      throw new RequiredFieldError("account_id");
     }
 
     // イベント履歴を取得
