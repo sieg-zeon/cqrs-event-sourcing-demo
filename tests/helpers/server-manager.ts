@@ -89,7 +89,9 @@ export class ServerManager {
     }
 
     console.log(`🚀 Starting ${name}...`);
-    const serverProcess = this.spawnServerProcess("pnpm run dev:projection");
+    const serverProcess = this.spawnServerProcess(
+      "tsx src/presentation/api/projection-service-entry.ts",
+    );
 
     this.registerNewServer(name, serverProcess, 0);
     this.attachProcessListeners(serverProcess, name);
