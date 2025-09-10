@@ -17,8 +17,8 @@ CQRS (Command Query Responsibility Segregation) + Event Sourcing パターンを
 
 ### サービス構成
 
-- **Command API Service** (Port 3001): 入金・出金コマンドを受け付ける
-- **Query API Service** (Port 3002): 残高照会を提供（読み取り専用）
+- **Command API Service** (Port 3010): 入金・出金コマンドを受け付ける
+- **Query API Service** (Port 3011): 残高照会を提供（読み取り専用）
 - **Projection Service**: イベントを購読してRead Modelを更新
 
 ### データストア
@@ -70,10 +70,10 @@ npm run dev
 #### 個別に起動する場合
 
 ```bash
-# Command API (Port 3001)
+# Command API (Port 3010)
 npm run dev:command
 
-# Query API (Port 3002)
+# Query API (Port 3011)
 npm run dev:query
 
 # Projection Service
@@ -133,7 +133,7 @@ npm run test:scenario
 #### 1. 入金（Deposit）
 
 ```bash
-curl -X POST http://localhost:3001/deposit \
+curl -X POST http://localhost:3010/deposit \
   -H "Content-Type: application/json" \
   -d '{"account_id": "account-1", "amount": 100}'
 ```
@@ -141,7 +141,7 @@ curl -X POST http://localhost:3001/deposit \
 #### 2. 出金（Withdraw）
 
 ```bash
-curl -X POST http://localhost:3001/withdraw \
+curl -X POST http://localhost:3010/withdraw \
   -H "Content-Type: application/json" \
   -d '{"account_id": "account-1", "amount": 50}'
 ```
@@ -149,7 +149,7 @@ curl -X POST http://localhost:3001/withdraw \
 #### 3. 残高照会（Balance Query）
 
 ```bash
-curl "http://localhost:3002/balance?account_id=account-1"
+curl "http://localhost:3011/balance?account_id=account-1"
 ```
 
 ## 📊 データフロー

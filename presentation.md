@@ -1,115 +1,492 @@
-# 発表原稿: CQRS + Event Sourcing
+# CQRS + Event Sourcing 勉強会
 
-## 1. 議題に選んだ理由
-
-- 普段のシステムでは DB に直接 insert/update しているが、今回は **イベント駆動** の設計を試したかった
-- CQRS + Event Sourcing を使うと：
-  - 状態ではなく「履歴」を保存できる
-  - 履歴をリプレイして状態を再現できる
-  - 新しいビューを Projection で簡単に追加できる
-- さらに **Aggregate** を導入して、ドメインルールを担保
-- **Query Service** を分離し、CQRS の原則に従った構成にしてみた
+## ～イベント駆動アーキテクチャの実装と実践～
 
 ---
 
-## 2. 概念・用語の説明
+## 📋 アジェンダ（60分）
 
-- **CQRS**
-  - Command (書き込み) と Query (読み込み) を分離する設計
-- **Event Sourcing**
-  - 状態を直接保存せず、イベントの履歴を保存する
-- **Aggregate (集約)**
-  - ドメインルールを守るための単位
-  - 例: 「残高がマイナスにならない」
-- **Event Store (MongoDB)**
-  - イベント履歴を保存
-- **Projection**
-  - 履歴をもとに「現在の状態」を作り出す処理
-- **Read Model (MySQL)**
-  - 現在の残高を高速に問い合わせできるテーブル
-- **Pub/Sub (Redis)**
-  - イベントを非同期で伝達
-- **Query Service**
-  - 読み取り専用の API
-  - MySQL を直接参照し、Command Service と責務を分離
+1. **イントロダクション** (5分)
+2. **なぜCQRS + Event Sourcingなのか** (10分)
+3. **コア概念の解説** (15分)
+4. **アーキテクチャ設計** (15分)
+5. **実装デモ** (10分)
+6. **Q&A** (5分)
 
 ---
 
-## 3. DB を分ける意味
+## 1. イントロダクション
 
-- **MongoDB (Event Store)**
-  - スキーマレスでイベント履歴の保存に適している
-  - append-only で運用しやすい
-- **MySQL (Read Model)**
-  - 集計や高速クエリに強い
-  - 状態を問い合わせる用途に最適
-- 「履歴」と「状態」を最適な方法で分けて管理できる
+### 本日のゴール
 
----
+今回は、CQRS + Event Sourcingパターンを実際に実装したデモアプリケーションを通じて、以下について一緒に理解を深めていきましょう：
 
-## 4. アーキテクチャの流れ
-
-1. Command API がコマンドを受け取る
-2. Aggregate が状態を復元し、ルールを検証
-3. OK なら MongoDB に保存 & Redis に publish
-4. Projection Service が Redis 経由でイベントを受信
-5. MySQL の balances テーブルを更新
-6. Query API が MySQL から残高を返す
+- ✅ CQRS + Event Sourcingの基本概念
+- ✅ DDDのAggregateパターンによるビジネスルールの実装
+- ✅ イベント駆動アーキテクチャの実践的な構築方法
+- ✅ 実装時の課題と解決方法
 
 ---
 
-## 5. デモ手順
+## 2. なぜCQRS + Event Sourcingなのか
 
-### ① 入金イベント
+### 従来のCRUDアプローチの課題
 
-```http
-POST /deposit { "account_id": "account-1", "amount": 100 }
+```sql
+-- 従来: 状態を直接更新
+UPDATE accounts SET balance = 150 WHERE id = 'account-1';
 ```
 
-- Command API → Aggregate が検証
-- MongoDB に保存
-- Redis に publish
-- Projection Service → MySQL に balance=100 を更新
+**問題点：**
 
-### ② 残高取得
+- 🚫 変更履歴が失われる
+- 🚫 「なぜその残高になったのか」が分からない
+- 🚫 過去の状態を再現できない
+- 🚫 監査ログが別途必要
 
-```http
-GET /balance?account_id=account-1
+### Event Sourcingによる解決
+
+```javascript
+// Event Sourcingアプローチ: イベントを記録
+{
+  "id": "event-1",
+  "accountId": "account-1",
+  "type": "deposit",
+  "amount": 100,
+  "createdAt": "2024-01-15T10:00:00Z"
+}
 ```
 
-- Query API → MySQL から `100` を返す
+**メリット：**
 
-### ③ 出金イベント (残高不足)
-
-```http
-POST /withdraw { "account_id": "account-1", "amount": 200 }
-```
-
-- Aggregate が NG 判定 → イベント保存なし
-- Query API で残高確認すると `100` のまま
-
-### ④ 出金イベント (OK)
-
-```http
-POST /withdraw { "account_id": "account-1", "amount": 50 }
-```
-
-- MongoDB に保存
-- Projection Service が MySQL を更新 → balance=50
-
-### ⑤ 残高取得
-
-```http
-GET /balance?account_id=account-1
-```
-
-- Query API → `50` を返す
+- ✅ **完全な監査証跡**: すべての変更が記録される
+- ✅ **時間旅行**: 任意の時点の状態を再現可能
+- ✅ **イベントリプレイ**: バグ修正後に正しい状態を再構築
+- ✅ **新しいビューの追加**: 過去のイベントから新しい集計を作成
 
 ---
 
-## 6. まとめ
+## 3. コア概念の解説
 
-- Event Sourcing により「履歴」が残り再現可能
-- Projection により柔軟なビューを構築できる
-- Aggregate によりドメインルールを担保できる
-- Query Service を分離することで **CQRS の原則を満たし、スケールしやすい構成** にできた
+### 3.1 CQRS (Command Query Responsibility Segregation)
+
+```mermaid
+graph TD
+    CA[Command API] --> DL[Domain Logic]
+    QA[Query API] --> RM[Read Model<br/>（MySQL）]
+    DL --> ES[Event Store<br/>（MongoDB）]
+
+    style CA fill:#f9f,stroke:#333,stroke-width:2px
+    style QA fill:#9ff,stroke:#333,stroke-width:2px
+    style DL fill:#ffc,stroke:#333,stroke-width:2px
+    style RM fill:#cff,stroke:#333,stroke-width:2px
+    style ES fill:#fcf,stroke:#333,stroke-width:2px
+```
+
+**Command側の責務:**
+
+- ビジネスロジックの実行
+- ドメインルールの検証
+- イベントの生成と保存
+
+**Query側の責務:**
+
+- 高速な読み取り処理
+- 最適化されたビューの提供
+- 複雑なクエリの実行
+
+### 3.2 Event Sourcing
+
+```javascript
+// 従来: 状態を保存
+{ "accountId": "account-1", "balance": 150 }
+
+// Event Sourcing: イベントの履歴を保存
+[
+  { "type": "deposit", "amount": 100, "createdAt": "10:00" },
+  { "type": "deposit", "amount": 100, "createdAt": "10:30" },
+  { "type": "withdraw", "amount": 50, "createdAt": "11:00" }
+]
+// 結果: 100 + 100 - 50 = 150
+```
+
+### 3.3 Aggregate（集約）
+
+```typescript
+export class AccountAggregate {
+  private balance: number = 0;
+
+  // イベント履歴から状態を復元
+  public loadFromHistory(events: DomainEvent[]): void {
+    this.balance = 0;
+    for (const event of events) {
+      this.apply(event);
+    }
+  }
+
+  // ビジネスルール: 残高不足チェック
+  public withdraw(amount: number): WithdrawEvent {
+    if (amount <= 0) {
+      throw new Error("Amount must be positive");
+    }
+    if (this.balance < amount) {
+      throw new Error(`Insufficient balance: ${this.balance}`);
+    }
+    // イベント生成
+    return { type: "withdraw", amount, accountId: this.accountId };
+  }
+}
+```
+
+**Aggregateの役割:**
+
+- ✅ ビジネス不変条件の保護
+- ✅ トランザクション境界の定義
+- ✅ イベントの生成
+
+---
+
+## 4. アーキテクチャ設計
+
+### 4.1 システム全体図
+
+```mermaid
+graph TB
+    Client[Client Application]
+
+    Client --> CommandAPI[Command API<br/>Port: 3010]
+    Client --> QueryAPI[Query API<br/>Port: 3011]
+
+    CommandAPI --> Domain[Domain Layer<br/>AccountAggregate]
+    QueryAPI --> QueryService[Query Service<br/>BalanceQuery]
+
+    Domain --> EventRepo[Event Repository]
+    QueryService --> ReadModel[Read Model<br/>MySQL]
+
+    EventRepo --> EventStore[Event Store<br/>MongoDB]
+    EventStore --> EventBus[Event Bus<br/>Redis]
+
+    EventBus --> Projection[Projection Service<br/>Background Worker]
+    Projection --> ReadModel
+
+    style Client fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    style CommandAPI fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    style QueryAPI fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    style Domain fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+    style EventStore fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    style ReadModel fill:#e0f2f1,stroke:#004d40,stroke-width:2px
+    style EventBus fill:#ffebee,stroke:#b71c1c,stroke-width:2px
+    style Projection fill:#fffde7,stroke:#f57f17,stroke-width:2px
+```
+
+### 4.2 データフロー
+
+#### 入金コマンドの処理フロー
+
+```text
+1. POST /deposit { account_id: "acc-1", amount: 100 }
+   ↓
+2. DepositUsecase
+   ↓
+3. AccountAggregate.loadFromHistory() // 状態復元
+   ↓
+4. AccountAggregate.deposit(100) // ルール検証
+   ↓
+5. EventRepository.save() → MongoDB
+   ↓
+6. EventBus.publish() → Redis
+   ↓
+7. ProjectionService.subscribe()
+   ↓
+8. MySQL balances table 更新
+   ↓
+9. GET /balance?account_id=acc-1
+   ↓
+10. BalanceQueryService → 残高: 100
+```
+
+### 4.3 技術スタック選定の理由
+
+| コンポーネント  | 技術          | 選定理由                            |
+| --------------- | ------------- | ----------------------------------- |
+| **Event Store** | MongoDB       | スキーマレス、Append-only操作に最適 |
+| **Read Model**  | MySQL         | 高速クエリ、集計処理、ACID特性      |
+| **Message Bus** | Redis Pub/Sub | 低レイテンシ、シンプルなPub/Sub     |
+
+---
+
+## 5. 実装デモ
+
+### 5.1 環境セットアップ
+
+```bash
+# Dockerコンテナ起動
+docker-compose up -d
+
+# 依存関係インストール
+pnpm install
+
+# 全サービス起動
+npm run dev
+```
+
+### 5.2 デモシナリオ
+
+#### Step 1: 初回入金
+
+```bash
+# 100円を入金
+curl -X POST http://localhost:3010/deposit \
+  -H "Content-Type: application/json" \
+  -d '{"account_id": "demo-account", "amount": 100}'
+```
+
+```json
+{
+  "success": true,
+  "balance": 100,
+  "event": {
+    "id": "evt-001",
+    "type": "deposit",
+    "amount": 100
+  }
+}
+```
+
+**内部処理:**
+
+1. Aggregateが新規アカウントとして処理
+2. MongoDBにイベント保存
+3. Redisでイベント配信
+4. MySQLに残高100を記録
+
+#### Step 2: 残高照会
+
+```bash
+# Query APIから残高取得
+curl "http://localhost:3011/balance?account_id=demo-account"
+
+# レスポンス
+{
+  "account_id": "demo-account",
+  "balance": 100
+}
+```
+
+**ポイント:** Query APIはMySQLを直接参照（高速）
+
+#### Step 3: 残高不足での出金（ビジネスルール検証）
+
+```bash
+# 150円を出金試行
+curl -X POST http://localhost:3010/withdraw \
+  -H "Content-Type: application/json" \
+  -d '{"account_id": "demo-account", "amount": 150}'
+
+# エラーレスポンス
+{
+  "error": "Insufficient balance. Current balance: 100, Requested: 150"
+}
+```
+
+**Aggregateの動作:**
+
+```typescript
+// AccountAggregate内部
+if (this.balance < amount) {
+  throw new Error(`Insufficient balance...`);
+}
+// → イベント保存されない = 状態変更なし
+```
+
+#### Step 4: 正常な出金
+
+```bash
+# 30円を出金
+curl -X POST http://localhost:3010/withdraw \
+  -H "Content-Type: application/json" \
+  -d '{"account_id": "demo-account", "amount": 30}'
+
+# 残高確認
+curl "http://localhost:3011/balance?account_id=demo-account"
+# → balance: 70
+```
+
+#### Step 5: イベント履歴の確認（MongoDB）
+
+```javascript
+// MongoDB内のイベント履歴
+db.events.find({ accountId: "demo-account" })[
+  ({ type: "deposit", amount: 100, createdAt: "10:00:00" },
+  { type: "withdraw", amount: 30, createdAt: "10:05:00" })
+];
+// → いつ、何が起きたかが完全に記録されている
+```
+
+### 5.3 Projection Serviceの動作
+
+```typescript
+// projection-service.ts
+async handleEvent(event: DomainEvent) {
+  switch (event.type) {
+    case "deposit":
+      await this.addBalance(event.accountId, event.amount);
+      break;
+    case "withdraw":
+      await this.subtractBalance(event.accountId, event.amount);
+      break;
+  }
+}
+```
+
+**非同期処理のメリット:**
+
+- ✅ Command APIの応答が高速
+- ✅ Read Modelの更新が分離
+- ✅ 障害時の再処理が可能
+- ✅ スケーラビリティの向上
+
+**非同期処理のデメリット:**
+
+- ⚠️ 結果整合性（最終的整合性）のラグ
+- ⚠️ デバッグやトラブルシューティングが複雑
+- ⚠️ トランザクション保証の喪失
+- ⚠️ エラー処理の複雑化
+
+---
+
+## 6. 本番環境への適用時の考慮点
+
+### 6.1 スケーラビリティ
+
+- **Command API**: 水平スケール可能（ステートレス）
+- **Query API**: リードレプリカで負荷分散
+- **Event Store**: MongoDBのシャーディング
+- **Projection Service**: 複数インスタンスで並列処理
+
+### 6.2 イベントの順序保証
+
+```typescript
+// Redisのチャンネル設計
+const channel = `events:${accountId}`;
+// → アカウント単位で順序保証
+```
+
+### 6.3 結果整合性への対応
+
+- **最終的整合性**: ProjectionのラグはSLAで定義
+- **強整合性が必要な場合**: Command APIで直接確認
+
+---
+
+## 7. まとめ
+
+### CQRS + Event Sourcingの利点
+
+✅ **監査性**: 完全な変更履歴
+✅ **柔軟性**: 新しいビューを後から追加可能
+✅ **スケーラビリティ**: Read/Writeの独立スケール
+✅ **ビジネスルール**: Aggregateで確実に保護
+
+### 適用が向いているケース
+
+- 監査要件が厳しいシステム（金融、医療）
+- イベント駆動の業務フロー
+- 複雑な集計や分析が必要なシステム
+
+### 今回の実装で学んだこと
+
+1. **Aggregateパターン**でビジネスルールを確実に守る
+2. **非同期処理**で高パフォーマンスを実現
+3. **テスト駆動開発**で品質を担保
+4. **責務分離**により保守性の高い設計
+
+---
+
+## Q&A
+
+### よくある質問
+
+**Q1: Event Storeが肥大化しませんか？**
+A: スナップショット機能やアーカイブ戦略で対応
+
+**Q2: 結果整合性のラグは問題になりませんか？**
+A: ビジネス要件次第。リアルタイム性が必要な部分はCommand側で処理
+
+**Q3: 既存システムからの移行は？**
+A: 段階的移行が可能。まずRead Modelを既存DBと同期させる
+
+---
+
+## 参考資料
+
+- 📚 [Martin Fowler - Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)
+- 📚 [Greg Young - CQRS Documents](https://cqrs.files.wordpress.com/2010/11/cqrs_documents.pdf)
+- 💻 [本プロジェクトのGitHub](https://github.com/sieg-zeon/cqrs-event-sourcing-demo)
+
+---
+
+## デモコード実行用コマンド集
+
+```bash
+# 環境準備
+docker-compose up -d
+npm install
+npm run dev
+
+# 手動テスト用curl
+# 入金
+curl -X POST http://localhost:3010/deposit \
+  -H "Content-Type: application/json" \
+  -d '{"account_id": "test-1", "amount": 100}'
+
+# 残高照会
+curl "http://localhost:3011/balance?account_id=test-1"
+
+# 出金
+curl -X POST http://localhost:3010/withdraw \
+  -H "Content-Type: application/json" \
+  -d '{"account_id": "test-1", "amount": 50}'
+```
+
+---
+
+## 議論ポイント
+
+### 実際の適用を考える
+
+#### 1. 私たちのプロジェクトでの活用可能性
+
+- どのようなユースケースで有効だと思いますか？
+- 既存システムのどの部分に適用できそうでしょうか？
+
+#### 2. 実装上の懸念点
+
+- パフォーマンス面で気になる点はありますか？
+- 運用・保守の観点から見た課題は？
+
+#### 3. チーム開発での導入
+
+- 学習コストとROIのバランスをどう考えますか？
+- 段階的な導入方法のアイデアは？
+
+### ディスカッション
+
+#### 皆さんの経験から
+
+- 似たようなパターンを使った経験はありますか？
+- イベント駆動で解決したい課題はありますか？
+- 監査ログの要件で困ったことは？
+
+### 次のステップ
+
+もしこのパターンに興味を持たれた方は：
+
+1. GitHubのサンプルコードを実際に動かしてみる
+2. 小さなPoCプロジェクトで試してみる
+3. チーム内で適用可能性を議論する
+
+---
+
+ご清聴ありがとうございました！
+ぜひ皆さんのご意見・ご質問をお聞かせください。
