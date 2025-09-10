@@ -2,8 +2,8 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import waitForExpect from "wait-for-expect";
 
-const COMMAND_API = "http://localhost:3001";
-const QUERY_API = "http://localhost:3002";
+const COMMAND_API = "http://localhost:3010";
+const QUERY_API = "http://localhost:3011";
 
 // テスト用のアカウントIDをユニークにする
 const getTestAccountId = () =>

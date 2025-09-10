@@ -54,7 +54,7 @@ export async function startCommandAPI(): Promise<void> {
   await eventStore.connect();
   await eventBus.connect();
 
-  const PORT = process.env.COMMAND_API_PORT || 3001;
+  const PORT = process.env.COMMAND_API_PORT || 3010;
   app.listen(PORT, () => {
     console.log(`Command API is running on http://localhost:${PORT}`);
   });

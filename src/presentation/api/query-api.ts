@@ -44,7 +44,7 @@ export async function startQueryAPI(): Promise<void> {
   connection = await readModel.connect();
   getBalanceUsecase = new GetBalanceUsecase(connection, balanceQueryService);
 
-  const PORT = process.env.QUERY_API_PORT || 3002;
+  const PORT = process.env.QUERY_API_PORT || 3011;
   app.listen(PORT, () => {
     console.log(`Query API is running on http://localhost:${PORT}`);
   });

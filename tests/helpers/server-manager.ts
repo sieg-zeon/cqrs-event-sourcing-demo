@@ -1,7 +1,23 @@
 import type { ChildProcess } from "child_process";
-import { spawn, execSync } from "child_process";
+import { execSync, spawn } from "child_process";
 import request from "supertest";
 
+// Constants
+const CONFIG = {
+  MAX_RETRIES: 30,
+  RETRY_INTERVAL: 1000,
+  GRACEFUL_SHUTDOWN_WAIT: 2000,
+  SERVICE_STABILIZE_WAIT: 3000,
+  PORTS: {
+    COMMAND_API: 3010,
+    QUERY_API: 3011,
+  },
+  DOCKER_CONTAINERS: ["cqrs-mongo", "cqrs-mysql", "cqrs-redis"],
+  MONGO_DB_NAME: "event_store",
+  MYSQL_DB_NAME: "read_model",
+} as const;
+
+// Types
 export interface ServerProcess {
   name: string;
   process: ChildProcess | null;
@@ -9,63 +25,132 @@ export interface ServerProcess {
   healthCheckUrl?: string;
 }
 
+// Main ServerManager class
 export class ServerManager {
   private servers: Map<string, ServerProcess> = new Map();
-  private readonly maxRetries = 30;
-  private readonly retryInterval = 1000;
 
-  async startServer(
+  // Public API
+  async startAllServices(): Promise<void> {
+    await this.checkDockerContainers();
+    await this.cleanupTestData();
+    await this.killExistingServices();
+
+    // Start HTTP services in parallel
+    await Promise.all([
+      this.startServer("Command API", "pnpm run dev:command", CONFIG.PORTS.COMMAND_API, "/health"),
+      this.startServer("Query API", "pnpm run dev:query", CONFIG.PORTS.QUERY_API, "/health"),
+    ]);
+
+    // Start background services
+    await this.startProjectionService();
+    await this.waitForStabilization();
+
+    console.log("🎉 All services are ready for testing!");
+  }
+
+  async stopAll(): Promise<void> {
+    console.log("🛑 Stopping test servers...");
+
+    await this.gracefulShutdown();
+    await this.forcefulCleanup();
+
+    this.servers.clear();
+  }
+
+  // Server lifecycle management
+  private async startServer(
     name: string,
     command: string,
     port: number,
     healthCheckUrl: string = "/health",
   ): Promise<void> {
-    // まず既存のサーバーが動いているかチェック
-    const isRunning = await this.checkServerHealth(`http://localhost:${port}`, healthCheckUrl);
-
-    if (isRunning) {
+    if (await this.isServerRunning(port, healthCheckUrl)) {
       console.log(`✅ ${name} is already running on port ${port}`);
-      this.servers.set(name, {
-        name,
-        process: null, // 既存のプロセスは管理しない
-        port,
-        healthCheckUrl,
-      });
+      this.registerExistingServer(name, port, healthCheckUrl);
       return;
     }
 
     console.log(`🚀 Starting ${name} on port ${port}...`);
+    const serverProcess = this.spawnServerProcess(command);
 
+    this.registerNewServer(name, serverProcess, port, healthCheckUrl);
+    this.attachProcessListeners(serverProcess, name);
+
+    await this.waitForServer(`http://localhost:${port}`, healthCheckUrl, name);
+  }
+
+  private async startProjectionService(): Promise<void> {
+    const name = "Projection Service";
+
+    if (await this.isProjectionServiceRunning()) {
+      console.log(`✅ ${name} is already running`);
+      this.registerExistingServer(name, 0);
+      return;
+    }
+
+    console.log(`🚀 Starting ${name}...`);
+    const serverProcess = this.spawnServerProcess("pnpm run dev:projection");
+
+    this.registerNewServer(name, serverProcess, 0);
+    this.attachProcessListeners(serverProcess, name);
+
+    await this.waitForStabilization();
+    console.log(`✅ ${name} is ready!`);
+  }
+
+  // Process management
+  private spawnServerProcess(command: string): ChildProcess {
     const [cmd, ...args] = command.split(" ");
-    const serverProcess = spawn(cmd, args, {
+    return spawn(cmd, args, {
       stdio: "pipe",
       shell: true,
       detached: false,
     });
+  }
 
-    this.servers.set(name, {
-      name,
-      process: serverProcess,
-      port,
-      healthCheckUrl,
-    });
-
-    serverProcess.stdout?.on("data", (data) => {
+  private attachProcessListeners(proc: ChildProcess, name: string): void {
+    proc.stdout?.on("data", (data) => {
       if (process.env.DEBUG) {
         console.log(`[${name}] ${data.toString()}`);
       }
     });
 
-    serverProcess.stderr?.on("data", (data) => {
+    proc.stderr?.on("data", (data) => {
       console.error(`[${name} ERROR] ${data.toString()}`);
     });
 
-    serverProcess.on("error", (error) => {
+    proc.on("error", (error) => {
       console.error(`[${name} ERROR] Failed to start: ${error.message}`);
     });
+  }
 
-    // サーバーが起動するまで待機
-    await this.waitForServer(`http://localhost:${port}`, healthCheckUrl, name);
+  // Server registration
+  private registerExistingServer(name: string, port: number, healthCheckUrl?: string): void {
+    this.servers.set(name, {
+      name,
+      process: null,
+      port,
+      healthCheckUrl,
+    });
+  }
+
+  private registerNewServer(
+    name: string,
+    process: ChildProcess,
+    port: number,
+    healthCheckUrl?: string,
+  ): void {
+    this.servers.set(name, {
+      name,
+      process,
+      port,
+      healthCheckUrl,
+    });
+  }
+
+  // Health checks
+  private async isServerRunning(port: number, healthCheckUrl: string): Promise<boolean> {
+    return this.checkServerHealth(`http://localhost:${port}`, healthCheckUrl);
   }
 
   private async checkServerHealth(baseUrl: string, healthCheckUrl: string): Promise<boolean> {
@@ -77,141 +162,101 @@ export class ServerManager {
     }
   }
 
+  private async isProjectionServiceRunning(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const checkProcess = spawn("pgrep", ["-f", "projection-service"], {
+        stdio: "pipe",
+      });
+
+      let output = "";
+      checkProcess.stdout?.on("data", (data) => {
+        output += data.toString();
+      });
+
+      checkProcess.on("close", (code) => {
+        resolve(code === 0 && output.trim().length > 0);
+      });
+    });
+  }
+
   private async waitForServer(
     baseUrl: string,
     healthCheckUrl: string,
     name: string,
   ): Promise<void> {
-    for (let i = 0; i < this.maxRetries; i++) {
-      const isHealthy = await this.checkServerHealth(baseUrl, healthCheckUrl);
-
-      if (isHealthy) {
+    for (let i = 0; i < CONFIG.MAX_RETRIES; i++) {
+      if (await this.checkServerHealth(baseUrl, healthCheckUrl)) {
         console.log(`✅ ${name} is ready!`);
         return;
       }
-
-      await new Promise((resolve) => setTimeout(resolve, this.retryInterval));
+      await this.sleep(CONFIG.RETRY_INTERVAL);
     }
 
-    throw new Error(`Failed to start ${name} after ${this.maxRetries} attempts`);
+    throw new Error(`Failed to start ${name} after ${CONFIG.MAX_RETRIES} attempts`);
   }
 
-  async startAllServices(): Promise<void> {
-    // Docker containers check
-    console.log("🐳 Checking Docker containers...");
-    await this.checkDockerContainers();
-
-    // Clean up test data before starting tests
-    await this.cleanupTestData();
-
-    // Kill any existing services first to ensure clean state
-    console.log("🔄 Cleaning up existing services...");
-    execSync("pkill -f 'node.*command-api' || true");
-    execSync("pkill -f 'node.*query-api' || true");
-    execSync("pkill -f 'node.*projection' || true");
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    // Start services in parallel where possible
-    await Promise.all([
-      this.startServer("Command API", "pnpm run dev:command", 3001),
-      this.startServer("Query API", "pnpm run dev:query", 3002),
-    ]);
-
-    // Projection service doesn't have an HTTP endpoint, so we just start it
-    await this.startProjectionService();
-
-    // Give services a moment to stabilize
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-
-    console.log("🎉 All services are ready for testing!");
-  }
-
-  private async startProjectionService(): Promise<void> {
-    const name = "Projection Service";
-
-    // Check if projection service is already running
-    const checkProcess = spawn("pgrep", ["-f", "projection-service"], {
-      stdio: "pipe",
-    });
-
-    const isRunning = await new Promise<boolean>((resolve) => {
-      let output = "";
-      checkProcess.stdout?.on("data", (data) => {
-        output += data.toString();
-      });
-      checkProcess.on("close", (code) => {
-        resolve(code === 0 && output.trim().length > 0);
-      });
-    });
-
-    if (isRunning) {
-      console.log(`✅ ${name} is already running`);
-      this.servers.set(name, {
-        name,
-        process: null,
-        port: 0,
-        healthCheckUrl: undefined,
-      });
-      return;
-    }
-
-    console.log(`🚀 Starting ${name}...`);
-
-    const serverProcess = spawn("pnpm", ["run", "dev:projection"], {
-      stdio: "pipe",
-      shell: true,
-      detached: false,
-    });
-
-    this.servers.set(name, {
-      name,
-      process: serverProcess,
-      port: 0,
-      healthCheckUrl: undefined,
-    });
-
-    serverProcess.stdout?.on("data", (data) => {
-      if (process.env.DEBUG) {
-        console.log(`[${name}] ${data.toString()}`);
+  // Shutdown procedures
+  private async gracefulShutdown(): Promise<void> {
+    for (const [name, server] of this.servers.entries()) {
+      if (server.process) {
+        console.log(`Stopping ${name}...`);
+        this.terminateProcess(server.process, "SIGTERM");
       }
-    });
-
-    serverProcess.stderr?.on("data", (data) => {
-      console.error(`[${name} ERROR] ${data.toString()}`);
-    });
-
-    serverProcess.on("error", (error) => {
-      console.error(`[${name} ERROR] Failed to start: ${error.message}`);
-    });
-
-    // Projection Serviceは非同期でイベントを処理するので、起動確認は少し待つだけ
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    console.log(`✅ ${name} is ready!`);
+    }
+    await this.sleep(CONFIG.GRACEFUL_SHUTDOWN_WAIT);
   }
 
-  private async checkDockerContainers(): Promise<void> {
-    const containers = ["cqrs-mongo", "cqrs-mysql", "cqrs-redis"];
+  private async forcefulCleanup(): Promise<void> {
+    const ports = Object.values(CONFIG.PORTS);
 
-    for (const container of containers) {
-      const checkCommand = spawn("docker", [
-        "ps",
-        "--filter",
-        `name=${container}`,
-        "--format",
-        "{{.Names}}",
-      ]);
+    for (const port of ports) {
+      const processIds = await this.getProcessIdsOnPort(port);
+      for (const pid of processIds) {
+        this.killProcessById(pid, port);
+      }
+    }
+  }
 
-      const output = await new Promise<string>((resolve) => {
-        let data = "";
-        checkCommand.stdout?.on("data", (chunk) => {
-          data += chunk.toString();
-        });
-        checkCommand.on("close", () => {
-          resolve(data.trim());
-        });
+  private terminateProcess(proc: ChildProcess, signal: NodeJS.Signals): void {
+    try {
+      if (proc.pid) {
+        process.kill(-proc.pid, signal);
+      }
+    } catch {
+      try {
+        proc.kill(signal);
+      } catch {
+        // Process might already be dead
+      }
+    }
+  }
+
+  private async getProcessIdsOnPort(port: number): Promise<string[]> {
+    try {
+      const output = execSync(`lsof -ti:${port} 2>/dev/null || true`, {
+        encoding: "utf-8",
       });
+      return output.trim().split("\n").filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
 
-      if (!output.includes(container)) {
+  private killProcessById(pid: string, port: number): void {
+    try {
+      process.kill(parseInt(pid), "SIGKILL");
+      console.log(`Forcefully killed process ${pid} on port ${port}`);
+    } catch {
+      // Process might have already exited
+    }
+  }
+
+  // Docker and cleanup
+  private async checkDockerContainers(): Promise<void> {
+    console.log("🐳 Checking Docker containers...");
+
+    for (const container of CONFIG.DOCKER_CONTAINERS) {
+      if (!(await this.isDockerContainerRunning(container))) {
         throw new Error(
           `Docker container ${container} is not running. Please run 'docker-compose up -d' first.`,
         );
@@ -221,68 +266,96 @@ export class ServerManager {
     console.log("✅ All Docker containers are running");
   }
 
+  private async isDockerContainerRunning(containerName: string): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const checkCommand = spawn("docker", [
+        "ps",
+        "--filter",
+        `name=${containerName}`,
+        "--format",
+        "{{.Names}}",
+      ]);
+
+      let output = "";
+      checkCommand.stdout?.on("data", (chunk) => {
+        output += chunk.toString();
+      });
+
+      checkCommand.on("close", () => {
+        resolve(output.includes(containerName));
+      });
+    });
+  }
+
   private async cleanupTestData(): Promise<void> {
     console.log("🧹 Cleaning up test data...");
 
-    // Clean MongoDB events
-    const mongoCleanup = spawn("docker", [
-      "exec",
-      "cqrs-mongo",
-      "mongosh",
-      "-u",
-      "admin",
-      "-p",
-      "password",
-      "event_store",
-      "--eval",
-      "db.events.deleteMany({})",
-    ]);
-
-    await new Promise((resolve) => {
-      mongoCleanup.on("close", resolve);
-    });
-
-    // Clean MySQL balances
-    const mysqlCleanup = spawn("docker", [
-      "exec",
-      "cqrs-mysql",
-      "mysql",
-      "-u",
-      "user",
-      "-ppassword",
-      "read_model",
-      "-e",
-      "TRUNCATE TABLE balances;",
-    ]);
-
-    await new Promise((resolve) => {
-      mysqlCleanup.on("close", resolve);
-    });
+    await this.cleanupMongoDB();
+    await this.cleanupMySQL();
 
     console.log("✅ Test data cleaned up");
   }
 
-  async stopAll(): Promise<void> {
-    console.log("🛑 Stopping test servers...");
+  private async cleanupMongoDB(): Promise<void> {
+    return new Promise((resolve) => {
+      const mongoCleanup = spawn("docker", [
+        "exec",
+        "cqrs-mongo",
+        "mongosh",
+        "-u",
+        "admin",
+        "-p",
+        "password",
+        CONFIG.MONGO_DB_NAME,
+        "--eval",
+        "db.events.deleteMany({})",
+      ]);
 
-    for (const [name, server] of this.servers.entries()) {
-      if (server.process) {
-        console.log(`Stopping ${name}...`);
+      mongoCleanup.on("close", resolve);
+    });
+  }
 
-        // Kill the process group
-        try {
-          process.kill(-server.process.pid!, "SIGTERM");
-        } catch {
-          // Process might already be dead
-          server.process.kill("SIGTERM");
-        }
-      }
+  private async cleanupMySQL(): Promise<void> {
+    return new Promise((resolve) => {
+      const mysqlCleanup = spawn("docker", [
+        "exec",
+        "cqrs-mysql",
+        "mysql",
+        "-u",
+        "user",
+        "-ppassword",
+        CONFIG.MYSQL_DB_NAME,
+        "-e",
+        "TRUNCATE TABLE balances;",
+      ]);
+
+      mysqlCleanup.on("close", resolve);
+    });
+  }
+
+  private async killExistingServices(): Promise<void> {
+    console.log("🔄 Cleaning up existing services...");
+
+    const killCommands = [
+      "pkill -f 'node.*command-api' || true",
+      "pkill -f 'node.*query-api' || true",
+      "pkill -f 'node.*projection' || true",
+    ];
+
+    for (const cmd of killCommands) {
+      execSync(cmd);
     }
 
-    // Give processes time to clean up
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await this.sleep(1000);
+  }
 
-    this.servers.clear();
+  // Utilities
+  private async waitForStabilization(): Promise<void> {
+    await this.sleep(CONFIG.SERVICE_STABILIZE_WAIT);
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 }
 

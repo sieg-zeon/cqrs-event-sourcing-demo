@@ -6,12 +6,12 @@ const services = [
   {
     name: "Command API",
     script: "src/presentation/api/command-api.ts",
-    port: 3001,
+    port: 3010,
   },
   {
     name: "Query API",
     script: "src/presentation/api/query-api.ts",
-    port: 3002,
+    port: 3011,
   },
   {
     name: "Projection Service",

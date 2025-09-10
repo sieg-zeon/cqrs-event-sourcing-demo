@@ -1,7 +1,7 @@
 import fetch from "node-fetch";
 
-const COMMAND_API = "http://localhost:3001";
-const QUERY_API = "http://localhost:3002";
+const COMMAND_API = "http://localhost:3010";
+const QUERY_API = "http://localhost:3011";
 
 async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
