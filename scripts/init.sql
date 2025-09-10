@@ -1,0 +1,10 @@
+CREATE DATABASE IF NOT EXISTS read_model;
+USE read_model;
+
+CREATE TABLE IF NOT EXISTS balances (
+  account_id VARCHAR(255) PRIMARY KEY,
+  balance DECIMAL(10, 2) NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_updated_at ON balances(updated_at);
