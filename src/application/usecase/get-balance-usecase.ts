@@ -1,10 +1,13 @@
 import type mysql from "mysql2/promise";
+import { inject, injectable } from "tsyringe";
+import { TOKENS } from "../../shared/di/tokens";
 import type { IBalanceQueryService } from "../query-service/balance-query-service.interface";
 
+@injectable()
 export class GetBalanceUsecase {
   constructor(
-    private connection: mysql.Connection,
-    private balanceQueryService: IBalanceQueryService,
+    @inject(TOKENS.MYSQL_CONNECTION) private connection: mysql.Connection,
+    @inject(TOKENS.BALANCE_QUERY_SERVICE) private balanceQueryService: IBalanceQueryService,
   ) {}
 
   async execute(

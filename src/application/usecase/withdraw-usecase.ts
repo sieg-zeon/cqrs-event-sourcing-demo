@@ -1,12 +1,15 @@
+import { inject, injectable } from "tsyringe";
 import { AccountAggregate } from "../../domain/account-aggregate";
 import type { IEventRepository } from "../../domain/repository/event-repository.interface";
 import type { EventBus } from "../../infrastructure/event-bus";
+import { TOKENS } from "../../shared/di/tokens";
 import { RequiredFieldError } from "../../shared/errors";
 
+@injectable()
 export class WithdrawUsecase {
   constructor(
-    private eventRepository: IEventRepository,
-    private eventBus: EventBus,
+    @inject(TOKENS.EVENT_REPOSITORY) private eventRepository: IEventRepository,
+    @inject(TOKENS.EVENT_BUS) private eventBus: EventBus,
   ) {}
 
   async execute(

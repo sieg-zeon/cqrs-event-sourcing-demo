@@ -1,3 +1,5 @@
+import "reflect-metadata";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WithdrawUsecase } from "../../../../src/application/usecase/withdraw-usecase";
 import type { DomainEvent } from "../../../../src/domain/events.type";

@@ -1,26 +1,35 @@
-import dotenv from "dotenv";
-import { ProjectionService } from "../../infrastructure/projection-service";
+import "reflect-metadata";
 
-dotenv.config();
+import { container } from "tsyringe";
+import { ProjectionService } from "../../infrastructure/projection-service";
+import {
+  cleanupContainer,
+  initializeContainer,
+  initializeQueryContainer,
+} from "../../shared/di/container";
 
 // エラーハンドリング
 process.on("SIGTERM", async () => {
   console.log("SIGTERM received, shutting down gracefully...");
+  await cleanupContainer();
   process.exit(0);
 });
 
-// サービスを起動
-const service = new ProjectionService(
-  process.env.REDIS_HOST!,
-  parseInt(process.env.REDIS_PORT!),
-  process.env.MYSQL_HOST!,
-  parseInt(process.env.MYSQL_PORT!),
-  process.env.MYSQL_USER!,
-  process.env.MYSQL_PASSWORD!,
-  process.env.MYSQL_DATABASE!,
-);
+// 初期化と起動
+async function startProjectionService(): Promise<void> {
+  // DIコンテナを初期化
+  await initializeContainer();
+  await initializeQueryContainer();
 
-service.start().catch((error) => {
+  // DIコンテナからサービスを解決
+  const service = container.resolve<ProjectionService>(ProjectionService);
+
+  // サービスを起動
+  await service.start();
+}
+
+// サービスを起動
+startProjectionService().catch((error) => {
   console.error("Failed to start Projection Service:", error);
   process.exit(1);
 });

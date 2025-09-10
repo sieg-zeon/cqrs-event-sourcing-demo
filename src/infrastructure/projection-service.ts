@@ -1,26 +1,19 @@
 import type mysql from "mysql2/promise";
+import { inject, injectable } from "tsyringe";
 import type { IProjectionService } from "../application/projection-service/projection-service.interface";
 import type { DomainEvent } from "../domain/events.type";
-import { ReadModel } from "./db/read-model";
-import { EventBus } from "./event-bus";
+import { TOKENS } from "../shared/di/tokens";
+import type { ReadModel } from "./db/read-model";
+import type { EventBus } from "./event-bus";
 
+@injectable()
 export class ProjectionService implements IProjectionService {
-  private eventBus: EventBus;
-  private readModel: ReadModel;
   private connection: mysql.Connection | null = null;
 
   constructor(
-    redisHost: string,
-    redisPort: number,
-    mysqlHost: string,
-    mysqlPort: number,
-    mysqlUser: string,
-    mysqlPassword: string,
-    mysqlDatabase: string,
-  ) {
-    this.eventBus = new EventBus(redisHost, redisPort);
-    this.readModel = new ReadModel(mysqlHost, mysqlPort, mysqlUser, mysqlPassword, mysqlDatabase);
-  }
+    @inject(TOKENS.EVENT_BUS) private eventBus: EventBus,
+    @inject(TOKENS.READ_MODEL) private readModel: ReadModel,
+  ) {}
 
   private async updateBalance(connection: mysql.Connection, event: DomainEvent): Promise<void> {
     // 現在の残高を取得

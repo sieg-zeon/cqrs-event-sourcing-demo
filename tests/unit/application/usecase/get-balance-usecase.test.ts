@@ -1,3 +1,5 @@
+import "reflect-metadata";
+
 import type mysql from "mysql2/promise";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IBalanceQueryService } from "../../../../src/application/query-service/balance-query-service.interface";
