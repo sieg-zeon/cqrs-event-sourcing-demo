@@ -1,6 +1,9 @@
 import type { RedisClientType } from "redis";
 import { createClient } from "redis";
+import type { EventType } from "../domain/events.constants";
+import { EVENT_TYPES } from "../domain/events.constants";
 import type { DomainEvent } from "../domain/events.type";
+import { EventValidator } from "../shared/validators/event-validator";
 
 export class EventBus {
   private publisher!: RedisClientType;
@@ -32,44 +35,29 @@ export class EventBus {
   }
 
   async subscribe(
-    eventType: "deposit" | "withdraw" | "all",
+    eventType: EventType | "all",
     handler: (event: DomainEvent) => Promise<void>,
   ): Promise<void> {
     const channels =
-      eventType === "all" ? ["events.deposit", "events.withdraw"] : [`events.${eventType}`];
+      eventType === "all"
+        ? [`events.${EVENT_TYPES.DEPOSIT}`, `events.${EVENT_TYPES.WITHDRAW}`]
+        : [`events.${eventType}`];
 
     for (const channel of channels) {
       await this.subscriber.subscribe(channel, async (message) => {
         try {
-          const parsedData = JSON.parse(message);
-          // 型ガードで検証
-          if (this.isDomainEvent(parsedData)) {
-            console.log(`Received event from ${channel}:`, parsedData);
-            await handler(parsedData);
+          const event = EventValidator.parseJsonToDomainEvent(message);
+          if (event) {
+            console.log(`Received event from ${channel}:`, event);
+            await handler(event);
           } else {
-            console.error(`Invalid event format from ${channel}:`, parsedData);
+            console.error(`Invalid event format from ${channel}:`, message);
           }
         } catch (error) {
           console.error(`Error processing event from ${channel}:`, error);
         }
       });
     }
-  }
-
-  private isDomainEvent(data: unknown): data is DomainEvent {
-    if (typeof data !== "object" || data === null) {
-      return false;
-    }
-
-    const event = data as Record<string, unknown>;
-    return (
-      (typeof event.id === "string" &&
-        typeof event.accountId === "string" &&
-        (event.type === "deposit" || event.type === "withdraw") &&
-        typeof event.amount === "number" &&
-        event.createdAt instanceof Date) ||
-      typeof event.createdAt === "string"
-    );
   }
 
   async close(): Promise<void> {

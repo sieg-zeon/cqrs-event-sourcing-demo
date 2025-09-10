@@ -2,11 +2,13 @@ import type { Collection, Db } from "mongodb";
 import { MongoClient } from "mongodb";
 import { v4 as uuidv4 } from "uuid";
 import type { DomainEvent } from "../../domain/events.type";
+import type { DomainEventDocument, InsertableDomainEvent } from "./mongodb.types";
+import { MongoDocumentConverter } from "./mongodb.types";
 
 export class EventStore {
   private client: MongoClient;
   private db!: Db;
-  private eventsCollection!: Collection<DomainEvent>;
+  private eventsCollection!: Collection<InsertableDomainEvent>;
 
   constructor(mongoUri: string) {
     this.client = new MongoClient(mongoUri);
@@ -15,7 +17,7 @@ export class EventStore {
   async connect(): Promise<void> {
     await this.client.connect();
     this.db = this.client.db("event_store");
-    this.eventsCollection = this.db.collection<DomainEvent>("events");
+    this.eventsCollection = this.db.collection<InsertableDomainEvent>("events");
 
     await this.eventsCollection.createIndex({ accountId: 1, createdAt: 1 });
   }
@@ -27,17 +29,20 @@ export class EventStore {
       createdAt: new Date(),
     };
 
-    // MongoDBの型システムとの互換性のため、anyを使用
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await this.eventsCollection.insertOne(fullEvent as any);
+    // 型安全なMongoDBドキュメント変換
+    const document = MongoDocumentConverter.toDocument(fullEvent);
+    await this.eventsCollection.insertOne(document);
     return fullEvent;
   }
 
   async getEventsByAccountId(accountId: string): Promise<DomainEvent[]> {
-    const events = await this.eventsCollection.find({ accountId }).sort({ createdAt: 1 }).toArray();
+    const documents = await this.eventsCollection
+      .find({ accountId })
+      .sort({ createdAt: 1 })
+      .toArray();
 
-    // MongoDBのWithIdは既に型定義で処理されているため、直接返す
-    return events;
+    // 型安全なドキュメント変換
+    return MongoDocumentConverter.fromDocuments(documents as DomainEventDocument[]);
   }
 
   async close(): Promise<void> {

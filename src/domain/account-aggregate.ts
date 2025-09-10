@@ -1,25 +1,26 @@
-import type { DepositEvent, DomainEvent, WithdrawEvent } from "./events.type";
 import { InsufficientBalanceError, InvalidAmountError } from "../shared/errors";
+import { AggregateRoot } from "./base/aggregate-root";
+import { EVENT_TYPES } from "./events.constants";
+import type { DepositEvent, DomainEvent, WithdrawEvent } from "./events.type";
 
-export class AccountAggregate {
+export class AccountAggregate extends AggregateRoot<DomainEvent> {
   private balance: number = 0;
 
-  constructor(private accountId: string) {}
+  constructor(private accountId: string) {
+    super();
+  }
 
   public loadFromHistory(events: DomainEvent[]): void {
     this.balance = 0;
-
-    for (const event of events) {
-      this.apply(event);
-    }
+    super.loadFromHistory(events);
   }
 
-  private apply(event: DomainEvent): void {
+  protected apply(event: DomainEvent): void {
     switch (event.type) {
-      case "deposit":
+      case EVENT_TYPES.DEPOSIT:
         this.balance += event.amount;
         break;
-      case "withdraw":
+      case EVENT_TYPES.WITHDRAW:
         this.balance -= event.amount;
         break;
     }
@@ -35,19 +36,11 @@ export class AccountAggregate {
 
     const event: Omit<DepositEvent, "id" | "createdAt"> = {
       accountId: this.accountId,
-      type: "deposit",
+      type: EVENT_TYPES.DEPOSIT,
       amount,
     };
 
-    // applyメソッドは完全なイベントオブジェクトを期待するが、
-    // id と createdAt はEventStoreで追加されるため、ここでは仮の値を使用
-    const tempEvent: DepositEvent = {
-      ...event,
-      id: "",
-      createdAt: new Date(),
-    };
-    this.apply(tempEvent);
-
+    this.addEvent(event);
     return event;
   }
 
@@ -65,19 +58,11 @@ export class AccountAggregate {
 
     const event: Omit<WithdrawEvent, "id" | "createdAt"> = {
       accountId: this.accountId,
-      type: "withdraw",
+      type: EVENT_TYPES.WITHDRAW,
       amount,
     };
 
-    // applyメソッドは完全なイベントオブジェクトを期待するが、
-    // id と createdAt はEventStoreで追加されるため、ここでは仮の値を使用
-    const tempEvent: WithdrawEvent = {
-      ...event,
-      id: "",
-      createdAt: new Date(),
-    };
-    this.apply(tempEvent);
-
+    this.addEvent(event);
     return event;
   }
 
