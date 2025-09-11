@@ -53,7 +53,7 @@ UPDATE accounts SET balance = 150 WHERE id = 'account-1';
   "accountId": "account-1",
   "type": "deposit",
   "amount": 100,
-  "createdAt": "2024-01-15T10:00:00Z"
+  "createdAt": "2025-01-15T10:00:00Z"
 }
 ```
 
@@ -127,10 +127,10 @@ export class AccountAggregate {
   // ビジネスルール: 残高不足チェック
   public withdraw(amount: number): WithdrawEvent {
     if (amount <= 0) {
-      throw new Error("Amount must be positive");
+      throw new InvalidAmountError("Withdraw amount must be positive");
     }
     if (this.balance < amount) {
-      throw new Error(`Insufficient balance: ${this.balance}`);
+      throw new InsufficientBalanceError(this.balance, amount);
     }
     // イベント生成
     return { type: "withdraw", amount, accountId: this.accountId };
@@ -298,7 +298,7 @@ curl -X POST http://localhost:3010/withdraw \
 ```typescript
 // AccountAggregate内部
 if (this.balance < amount) {
-  throw new Error(`Insufficient balance...`);
+  throw new InsufficientBalanceError(this.balance, amount);
 }
 // → イベント保存されない = 状態変更なし
 ```
@@ -321,6 +321,7 @@ curl "http://localhost:3011/balance?account_id=demo-account"
 ```javascript
 // MongoDB内のイベント履歴
 db.events.find({ accountId: "demo-account" })[
+  // 結果:
   ({ type: "deposit", amount: 100, createdAt: "10:00:00" },
   { type: "withdraw", amount: 30, createdAt: "10:05:00" })
 ];
@@ -380,6 +381,47 @@ const channel = `events:${accountId}`;
 
 - **最終的整合性**: ProjectionのラグはSLAで定義
 - **強整合性が必要な場合**: Command APIで直接確認
+
+### 6.4 実装の落とし穴と対策
+
+#### イベントの重複処理（冪等性）
+
+```typescript
+// ProjectionHandlerで冪等性を確保
+async handleEvent(event: DomainEvent) {
+  // イベントIDで重複チェック
+  if (await this.isEventProcessed(event.id)) {
+    return; // 既に処理済み
+  }
+  // 処理実行
+  await this.processEvent(event);
+  await this.markEventAsProcessed(event.id);
+}
+```
+
+#### イベント順序の保証
+
+- **問題**: 非同期処理でイベント順序が逆転する可能性
+- **対策**: アカウント単位でシーケンシャル処理、またはイベントのタイムスタンプ/シーケンス番号で制御
+
+#### スナップショット戦略
+
+**スナップショットとは？**
+
+- イベントが大量になると、毎回全イベントを再生するのは非効率
+- ある時点の状態を「スナップショット」として保存
+- 復元時は「最新スナップショット + それ以降のイベント」で高速化
+
+```typescript
+// 例：1000イベントある場合
+// Before: 1000イベントを全て再生 → 遅い
+// After: スナップショット(900番目の状態) + 100イベント → 10倍高速
+```
+
+**実装方針：**
+
+- **100イベントごと**にスナップショット作成
+- 起動時はスナップショット + 差分イベントで高速復元
 
 ---
 
@@ -486,7 +528,7 @@ curl -X POST http://localhost:3010/withdraw \
 
 もしこのパターンに興味を持たれた方は：
 
-1. GitHubのサンプルコードを実際に動かしてみる
+1. [GitHubのサンプルコード](https://github.com/sieg-zeon/cqrs-event-sourcing-demo)を実際に動かしてみる
 2. 小さなPoCプロジェクトで試してみる
 3. チーム内で適用可能性を議論する
 
