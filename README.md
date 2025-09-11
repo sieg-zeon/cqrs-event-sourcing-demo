@@ -19,7 +19,7 @@ CQRS (Command Query Responsibility Segregation) + Event Sourcing パターンを
 
 - **Command API Service** (Port 3010): 入金・出金コマンドを受け付ける
 - **Query API Service** (Port 3011): 残高照会を提供（読み取り専用）
-- **Projection Service**: イベントを購読してRead Modelを更新
+- **Projection Service Entry**: EventBusを購読しBalanceProjectionHandlerでRead Modelを更新
 
 ### データストア
 
@@ -163,11 +163,13 @@ curl "http://localhost:3011/balance?account_id=account-1"
    ↓ (イベント永続化)
 4. Redis (Pub/Sub)
    ↓ (イベント配信)
-5. Projection Service
+5. EventBus.subscribe()
    ↓ (イベント購読)
-6. MySQL (Read Model)
+6. BalanceProjectionHandler
+   ↓ (イベント処理)
+7. MySQL (Read Model)
    ↓ (状態更新)
-7. Query API
+8. Query API
    (残高照会)
 ```
 
@@ -184,15 +186,19 @@ src/
 ├── application/         # アプリケーション層
 │   ├── usecase/
 │   ├── query-service/
-│   └── projection-service/
+│   └── event-handlers/  # イベントハンドラー
+│       └── balance-projection-handler.ts
 ├── infrastructure/      # インフラストラクチャ層
 │   ├── db/
 │   ├── repository/
 │   ├── query-service/
-│   ├── event-bus.ts
-│   └── projection-service.ts
-└── presentation/        # プレゼンテーション層
-    └── api/
+│   └── event-bus.ts
+├── presentation/        # プレゼンテーション層
+│   └── api/
+└── shared/              # 共通機能
+    ├── di/              # DIコンテナ
+    ├── config/          # 設定管理
+    └── errors/          # エラー定義
 ```
 
 ### 主要なスクリプト

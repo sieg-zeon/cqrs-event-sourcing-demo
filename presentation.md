@@ -166,8 +166,9 @@ graph TB
     EventRepo --> EventStore[Event Store<br/>MongoDB]
     EventStore --> EventBus[Event Bus<br/>Redis]
 
-    EventBus --> Projection[Projection Service<br/>Background Worker]
-    Projection --> ReadModel
+    EventBus --> ProjectionEntry[Projection Entry<br/>Background Worker]
+    ProjectionEntry --> Handler[Balance Projection Handler<br/>Application Layer]
+    Handler --> ReadModel
 
     style Client fill:#e1f5fe,stroke:#01579b,stroke-width:2px
     style CommandAPI fill:#fff3e0,stroke:#e65100,stroke-width:2px
@@ -176,7 +177,8 @@ graph TB
     style EventStore fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
     style ReadModel fill:#e0f2f1,stroke:#004d40,stroke-width:2px
     style EventBus fill:#ffebee,stroke:#b71c1c,stroke-width:2px
-    style Projection fill:#fffde7,stroke:#f57f17,stroke-width:2px
+    style ProjectionEntry fill:#fffde7,stroke:#f57f17,stroke-width:2px
+    style Handler fill:#e1f5fe,stroke:#01579b,stroke-width:2px
 ```
 
 ### 4.2 データフロー
@@ -196,13 +198,15 @@ graph TB
    ↓
 6. EventBus.publish() → Redis
    ↓
-7. ProjectionService.subscribe()
+7. EventBus.subscribe() in Projection Entry
    ↓
-8. MySQL balances table 更新
+8. BalanceProjectionHandler.handleEvent()
    ↓
-9. GET /balance?account_id=acc-1
+9. MySQL balances table 更新
    ↓
-10. BalanceQueryService → 残高: 100
+10. GET /balance?account_id=acc-1
+   ↓
+11. BalanceQueryService → 残高: 100
 ```
 
 ### 4.3 技術スタック選定の理由

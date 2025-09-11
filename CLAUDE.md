@@ -2,63 +2,114 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## プロジェクト概要
+## Project Overview
 
-CQRS + Event Sourcing パターンを実装するデモアプリケーション。集約（Aggregate）を使用してドメインルールを担保し、Command Service と Query Service を分離した設計。
+A demo application implementing CQRS + Event Sourcing patterns. Uses Aggregates to enforce domain rules with separated Command and Query Services.
 
-## アーキテクチャ
+## Implementation Guidelines and Architecture Principles
 
-### サービス構成
+### Layer Structure and Dependencies
 
-1. **Command API Service** - 入金・出金コマンドを受け付け、イベントを発行
-2. **Query API Service** - 残高照会を提供（MySQL から読み取り専用）
-3. **Projection Service** - Redis からイベントを受信し、MySQL の Read Model を更新
-4. **AccountAggregate** - イベントをリプレイして状態を復元、ドメインルール（残高がマイナスにならない）を検証
+```text
+Presentation → Application → Domain → Infrastructure
+```
 
-### データストア
+- **Presentation layer** depends only on **Application layer**
+- **Application layer** depends on **Domain layer**
+- **Infrastructure layer** provides implementations for other layers
+- Apply Dependency Inversion Principle (DIP) - Domain layer has no external dependencies
 
-- **MongoDB** - Event Store（イベント履歴の保存）
-- **MySQL** - Read Model（現在の残高状態）
-- **Redis** - Pub/Sub（イベントの非同期伝達）
+### Dependency Injection (DI)
 
-### データフロー
+- DI container using **tsyringe**
+- Make classes injectable with `@injectable()` decorator
+- Centralize token management in `src/shared/di/tokens.ts`
+- Register dependencies in `src/shared/di/container.ts`
+- Require `import "reflect-metadata"` at entry points
 
-1. Command API → Aggregate 検証 → MongoDB 保存 → Redis publish
-2. Projection Service が Redis subscribe → MySQL 更新
-3. Query API → MySQL から残高を直接取得
+### Error Handling
 
-## 開発環境セットアップ
+Use custom error class hierarchy:
 
-### 必要な Docker サービス
+```typescript
+BaseError
+├── DomainError (Domain rule violations)
+│   ├── InsufficientBalanceError
+│   └── InvalidAmountError
+├── ApplicationError (Application layer errors)
+│   ├── ValidationError
+│   └── RequiredFieldError
+└── InfrastructureError (Infrastructure layer errors)
+    ├── DatabaseConnectionError
+    └── EventBusError
+```
+
+### Configuration Management
+
+- Centralize environment variables with `ConfigService` singleton
+- Type-safe configuration value retrieval
+- Default values and validation capabilities
+
+### Event-Driven Design
+
+- Event types as constants (`EVENT_TYPES`)
+- Common event sourcing logic in `AggregateRoot` base class
+- Separate event processing and Read Model updates with BalanceProjectionHandler
+
+## Architecture
+
+### Service Structure
+
+1. **Command API Service** (Port 3010) - Accepts deposit/withdraw commands and publishes events
+2. **Query API Service** (Port 3011) - Provides balance queries (read-only from MySQL)
+3. **Projection Service Entry** - Subscribes to EventBus and updates Read Model via BalanceProjectionHandler
+4. **AccountAggregate** - Replays events to restore state and enforces domain rules (balance cannot go negative)
+
+### Data Stores
+
+- **MongoDB** - Event Store (persists event history)
+- **MySQL** - Read Model (current balance state)
+- **Redis** - Pub/Sub (asynchronous event delivery)
+
+### Data Flow
+
+1. Command API → UseCase → Aggregate validation → MongoDB save → Redis publish
+2. Projection Entry subscribes to EventBus → BalanceProjectionHandler → MySQL update
+3. Query API → UseCase → BalanceQueryService → Direct balance retrieval from MySQL
+
+## Development Environment Setup
+
+### Required Docker Services
 
 ```bash
-# Docker Compose でサービスを起動
+# Start services with Docker Compose
 docker-compose up -d mongo mysql redis
 ```
 
-### サービス実装時の注意点
+### Service Implementation Notes
 
 #### Command API Service
 
-- `/deposit` - 入金イベント処理
-- `/withdraw` - 出金イベント処理
-- Aggregate に処理を委譲し、ビジネスルールの検証を行う
-- MongoDB にイベント保存後、必ず Redis に publish する
+- `/deposit` - Process deposit events
+- `/withdraw` - Process withdrawal events
+- Delegate to Aggregate for business rule validation
+- Always publish to Redis after saving events to MongoDB
 
 #### Query API Service
 
-- `/balance` - 残高照会
-- MySQL の balances テーブルを直接参照（書き込みは行わない）
+- `/balance` - Balance inquiry
+- Direct read from MySQL balances table (no writes)
 
-#### Projection Service
+#### Projection Service Entry
 
-- Redis からイベントを subscribe
-- イベントタイプに応じて MySQL の balances テーブルを更新
-- 冪等性を考慮した実装が必要
+- Subscribe directly to events from EventBus
+- Delegate processing to BalanceProjectionHandler
+- Update MySQL balances table based on event type
+- Must implement idempotency
 
-## データスキーマ
+## Data Schema
 
-### MongoDB events コレクション
+### MongoDB events collection
 
 ```json
 {
@@ -70,7 +121,7 @@ docker-compose up -d mongo mysql redis
 }
 ```
 
-### MySQL balances テーブル
+### MySQL balances table
 
 ```sql
 CREATE TABLE balances (
@@ -80,24 +131,62 @@ CREATE TABLE balances (
 );
 ```
 
-## コード規約
+## Code Conventions
 
-### フォーマット設定
+### Formatting Settings
 
-- Prettier 使用（semi: true, printWidth: 100, trailingComma: "all"）
-- エディタの自動フォーマット有効
+- Use Prettier (semi: true, printWidth: 100, trailingComma: "all")
+- Enable editor auto-formatting
 
-### TypeScript/JavaScript 実装時
+### TypeScript/JavaScript Implementation
 
-- 非相対パスでのインポートを推奨
-- ESLint と自動インポート整理を活用
+- Prefer absolute imports over relative paths
+- Utilize ESLint and auto-import organization
+- Enable strict type checking with **strict: true**
+- Avoid using any type, provide proper type definitions
+- Use constants for magic strings like event types
 
-## 実装の優先順位
+### Testing Strategy
 
-1. MongoDB への Event Store 実装
-2. AccountAggregate の実装（イベントリプレイとルール検証）
-3. Command API の基本エンドポイント
-4. Redis Pub/Sub の実装
-5. Projection Service の実装
-6. MySQL Read Model の実装
-7. Query API Service の実装
+- Unit tests: Focus on Domain and Application layer business logic
+- E2E tests: Verify entire system behavior with running services
+- Minimize mocking, test in environments close to actual operation
+
+## Implementation Priority (Completed)
+
+1. ✅ MongoDB Event Store implementation
+2. ✅ AccountAggregate implementation (event replay and rule validation)
+3. ✅ Command API basic endpoints
+4. ✅ Redis Pub/Sub implementation
+5. ✅ Projection Service implementation
+6. ✅ MySQL Read Model implementation
+7. ✅ Query API Service implementation
+
+## Future Extension Guidelines
+
+- Follow existing architecture patterns when adding new features
+- Remember to register with DI container
+- Use custom error classes appropriately
+- Add constants to `EVENT_TYPES` when adding event types
+- Concentrate business logic in Domain layer
+- Keep Infrastructure layer implementations loosely coupled via interfaces
+
+## Code Quality Checks
+
+After completing any implementation, always run the following commands to ensure code quality:
+
+```bash
+# Type checking
+nr check
+
+# Linting
+nr lint
+
+# Code formatting
+nr format
+
+# Run all tests
+nr test
+```
+
+These commands help maintain consistent code quality and catch issues early.

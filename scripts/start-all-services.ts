@@ -1,6 +1,10 @@
 import type { ChildProcess } from "child_process";
 import { spawn } from "child_process";
 import * as path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const services = [
   {
@@ -27,7 +31,7 @@ const processes: ChildProcess[] = [];
 services.forEach((service) => {
   console.log(`Starting ${service.name}...`);
 
-  const proc = spawn("npx", ["ts-node", service.script], {
+  const proc = spawn("npx", ["tsx", service.script], {
     cwd: path.resolve(__dirname, ".."),
     stdio: "inherit",
     shell: true,

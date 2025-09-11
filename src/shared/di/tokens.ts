@@ -13,9 +13,13 @@ export const TOKENS = {
 
   // Repositories
   EVENT_REPOSITORY: Symbol("EventRepository"),
+  PROJECTION_REPOSITORY: Symbol("ProjectionRepository"),
 
   // Query Services
   BALANCE_QUERY_SERVICE: Symbol("BalanceQueryService"),
+
+  // Event Handlers
+  BALANCE_PROJECTION_HANDLER: Symbol("BalanceProjectionHandler"),
 
   // Configuration
   CONFIG_SERVICE: Symbol("ConfigService"),

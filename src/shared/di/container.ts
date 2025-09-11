@@ -2,13 +2,16 @@ import "reflect-metadata";
 
 import type mysql from "mysql2/promise";
 import { container } from "tsyringe";
+import { BalanceProjectionHandler } from "../../application/event-handlers/balance-projection-handler";
 import type { IBalanceQueryService } from "../../application/query-service/balance-query-service.interface";
 import type { IEventRepository } from "../../domain/repository/event-repository.interface";
+import type { IProjectionRepository } from "../../domain/repository/projection-repository.interface";
 import { EventStore } from "../../infrastructure/db/event-store";
 import { ReadModel } from "../../infrastructure/db/read-model";
 import { EventBus } from "../../infrastructure/event-bus";
 import { BalanceQueryService } from "../../infrastructure/query-service/balance-query-service";
 import { EventRepository } from "../../infrastructure/repository/event-repository";
+import { ProjectionRepository } from "../../infrastructure/repository/projection-repository";
 import { ConfigService } from "../config/config.service";
 import { TOKENS } from "./tokens";
 
@@ -36,9 +39,25 @@ export async function initializeContainer(): Promise<void> {
     useFactory: () => new EventRepository(container.resolve(TOKENS.EVENT_STORE)),
   });
 
+  // ProjectionRepository
+  container.register<IProjectionRepository>(TOKENS.PROJECTION_REPOSITORY, {
+    useFactory: () =>
+      new ProjectionRepository(container.resolve<mysql.Connection>(TOKENS.MYSQL_CONNECTION)),
+  });
+
   // BalanceQueryService
   container.register<IBalanceQueryService>(TOKENS.BALANCE_QUERY_SERVICE, {
     useClass: BalanceQueryService,
+  });
+
+  // BalanceProjectionHandler
+  container.register<BalanceProjectionHandler>(TOKENS.BALANCE_PROJECTION_HANDLER, {
+    useFactory: () =>
+      new BalanceProjectionHandler(
+        container.resolve<ProjectionRepository>(TOKENS.EVENT_REPOSITORY),
+        container.resolve<IBalanceQueryService>(TOKENS.BALANCE_QUERY_SERVICE),
+        container.resolve<mysql.Connection>(TOKENS.MYSQL_CONNECTION),
+      ),
   });
 }
 
@@ -61,6 +80,20 @@ export async function initializeQueryContainer(): Promise<mysql.Connection> {
 
   container.registerInstance(TOKENS.READ_MODEL, readModel);
   container.registerInstance(TOKENS.MYSQL_CONNECTION, connection);
+
+  // Projection関連の登録（BalanceProjectionHandlerで使用）
+  container.register<IProjectionRepository>(TOKENS.PROJECTION_REPOSITORY, {
+    useFactory: () => new ProjectionRepository(connection),
+  });
+
+  container.register<BalanceProjectionHandler>(TOKENS.BALANCE_PROJECTION_HANDLER, {
+    useFactory: () =>
+      new BalanceProjectionHandler(
+        container.resolve(TOKENS.PROJECTION_REPOSITORY),
+        container.resolve(TOKENS.BALANCE_QUERY_SERVICE),
+        connection,
+      ),
+  });
 
   return connection;
 }
