@@ -152,6 +152,18 @@ curl -X POST http://localhost:3010/withdraw \
 curl "http://localhost:3011/balance?account_id=account-1"
 ```
 
+### データベース状態の確認
+
+MongoDB（Event Store）とMySQL（Read Model）の現在の状態を確認：
+
+```bash
+npm run db:status
+```
+
+このコマンドは以下の情報を表示します：
+- **MongoDB**: イベント総数、アカウント数、イベントタイプ別内訳、最新イベント
+- **MySQL**: 現在の残高テーブル、統計情報（合計、平均、最小、最大）
+
 ## 📊 データフロー
 
 ```markdown
@@ -210,6 +222,7 @@ npm run lint         # Lintチェック
 npm run test         # テスト実行
 npm run docker:up    # Docker起動
 npm run docker:down  # Docker停止
+npm run db:status    # データベース状態確認
 ```
 
 ## 🏗️ テストアーキテクチャ
