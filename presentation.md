@@ -75,12 +75,6 @@ graph TD
     CA[Command API] --> DL[Domain Logic]
     QA[Query API] --> RM[Read Model<br/>（MySQL）]
     DL --> ES[Event Store<br/>（MongoDB）]
-
-    style CA fill:#f9f,stroke:#333,stroke-width:2px
-    style QA fill:#9ff,stroke:#333,stroke-width:2px
-    style DL fill:#ffc,stroke:#333,stroke-width:2px
-    style RM fill:#cff,stroke:#333,stroke-width:2px
-    style ES fill:#fcf,stroke:#333,stroke-width:2px
 ```
 
 **Command側の責務:**
@@ -169,16 +163,6 @@ graph TB
     EventBus --> ProjectionEntry[Projection Entry<br/>Background Worker]
     ProjectionEntry --> Handler[Balance Projection Handler<br/>Application Layer]
     Handler --> ReadModel
-
-    style Client fill:#e1f5fe,stroke:#01579b,stroke-width:2px
-    style CommandAPI fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    style QueryAPI fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
-    style Domain fill:#fce4ec,stroke:#880e4f,stroke-width:2px
-    style EventStore fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
-    style ReadModel fill:#e0f2f1,stroke:#004d40,stroke-width:2px
-    style EventBus fill:#ffebee,stroke:#b71c1c,stroke-width:2px
-    style ProjectionEntry fill:#fffde7,stroke:#f57f17,stroke-width:2px
-    style Handler fill:#e1f5fe,stroke:#01579b,stroke-width:2px
 ```
 
 ### 4.2 データフロー
