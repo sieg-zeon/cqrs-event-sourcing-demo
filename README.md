@@ -47,6 +47,10 @@ npm install
 
 `.env`ファイルを作成（`.env.example`を参考に）
 
+```bash
+cp .env.example .env
+```
+
 ### 3. Dockerコンテナの起動
 
 ```bash
