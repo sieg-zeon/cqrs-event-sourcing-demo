@@ -217,13 +217,15 @@ src/
 ### 主要なスクリプト
 
 ```bash
-npm run dev          # 全サービス起動
-npm run build        # TypeScriptビルド
-npm run lint         # Lintチェック
-npm run test         # テスト実行
-npm run docker:up    # Docker起動
-npm run docker:down  # Docker停止
-npm run db:status    # データベース状態確認
+npm run dev             # 全サービス起動
+npm run build           # TypeScriptビルド
+npm run lint            # Lintチェック
+npm run test            # テスト実行
+npm run docker:up       # Docker起動
+npm run docker:down     # Docker停止
+npm run db:status       # データベース状態確認
+npm run db:init         # データベース初期化
+npm run db:init:sample  # サンプルデータ付きで初期化
 ```
 
 ## 🏗️ テストアーキテクチャ

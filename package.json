@@ -22,7 +22,9 @@
     "test:unit": "vitest run tests/unit",
     "test:e2e": "TEST_TYPE=e2e vitest run tests/e2e",
     "test:coverage": "vitest run tests/unit --coverage",
-    "db:status": "tsx scripts/check-db-status.ts"
+    "db:status": "tsx scripts/check-db-status.ts",
+    "db:init": "tsx scripts/init-db.ts",
+    "db:init:sample": "tsx scripts/init-db.ts --with-sample"
   },
   "dependencies": {
     "dotenv": "^16.3.1",
