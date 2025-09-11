@@ -10,10 +10,20 @@ CQRS (Command Query Responsibility Segregation) + Event Sourcing パターンを
 
 ### レイヤー構造
 
-- **Domain Layer**: ビジネスロジックとルール（AccountAggregate、Events）
+- **Domain Layer**: ビジネスロジックとルール
+  - AccountAggregate: 残高管理のビジネスルール（残高不足チェック）
+  - Events: ドメインイベント定義（Deposit/Withdraw）
+  - Repository Interface: 永続化の抽象化
 - **Application Layer**: ユースケース、インターフェース定義
-- **Infrastructure Layer**: 技術的実装（DB接続、イベントバス、リポジトリ実装）
+  - UseCases: ビジネスプロセスの調整
+  - Event Handlers: イベント処理とプロジェクション更新
+- **Infrastructure Layer**: 技術的実装
+  - EventStore: MongoDB接続管理のみ（connect/close）
+  - EventRepository: MongoClientを直接利用したイベント永続化
+  - EventBus: Redis Pub/Sub実装
 - **Presentation Layer**: APIエンドポイント
+  - Command API: コマンド受付とビジネスルール適用
+  - Query API: 読み取り専用の高速クエリ
 
 ### サービス構成
 
@@ -24,8 +34,14 @@ CQRS (Command Query Responsibility Segregation) + Event Sourcing パターンを
 ### データストア
 
 - **MongoDB**: Event Store（イベント履歴の永続化）
+  - 全てのドメインイベントを不変の履歴として保存
+  - EventRepositoryがMongoClientを直接利用して操作
 - **MySQL**: Read Model（現在の残高状態）
+  - 残高の現在状態を高速に照会
+  - ProjectionRepositoryが更新を管理
 - **Redis**: Pub/Sub（イベントの非同期伝達）
+  - イベントをリアルタイムで配信
+  - Command側とQuery側の疎結合を実現
 
 ## 🚀 セットアップ
 
@@ -197,25 +213,48 @@ npm run db:status
 ```bash
 src/
 ├── domain/              # ドメイン層
-│   ├── account-aggregate.ts
-│   ├── events.ts
-│   └── repository/
+│   ├── account-aggregate.ts    # 口座集約（ビジネスルール）
+│   ├── base/                   # 基底クラス
+│   │   └── aggregate-root.ts   # イベントソーシング基底
+│   ├── events.constants.ts     # イベントタイプ定数
+│   ├── events.type.ts          # イベント型定義
+│   └── repository/             # リポジトリインターフェース
 ├── application/         # アプリケーション層
-│   ├── usecase/
-│   ├── query-service/
-│   └── event-handlers/  # イベントハンドラー
+│   ├── usecase/               # ユースケース
+│   │   ├── deposit-usecase.ts
+│   │   ├── withdraw-usecase.ts
+│   │   └── get-balance-usecase.ts
+│   ├── query-service/         # クエリサービスインターフェース
+│   └── event-handlers/        # イベントハンドラー
 │       └── balance-projection-handler.ts
 ├── infrastructure/      # インフラストラクチャ層
 │   ├── db/
-│   ├── repository/
-│   ├── query-service/
-│   └── event-bus.ts
+│   │   ├── event-store.ts     # MongoDB接続管理
+│   │   ├── read-model.ts      # MySQL接続管理
+│   │   └── mongodb.types.ts   # MongoDB型定義
+│   ├── repository/            # リポジトリ実装
+│   │   ├── event-repository.ts      # MongoClient直接利用
+│   │   └── projection-repository.ts # MySQL更新
+│   ├── query-service/         # クエリサービス実装
+│   └── event-bus.ts          # Redis Pub/Sub
 ├── presentation/        # プレゼンテーション層
 │   └── api/
+│       ├── command-api.ts     # コマンドAPI (Port 3010)
+│       ├── query-api.ts        # クエリAPI (Port 3011)
+│       └── projection-service-entry.ts # イベント購読
 └── shared/              # 共通機能
-    ├── di/              # DIコンテナ
+    ├── di/              # 依存性注入
+    │   ├── container.ts        # tsyringeコンテナ
+    │   └── tokens.ts          # DIトークン定義
     ├── config/          # 設定管理
-    └── errors/          # エラー定義
+    │   └── config.service.ts  # 環境変数管理
+    ├── errors/          # カスタムエラー
+    │   ├── base-error.ts
+    │   ├── domain-error.ts
+    │   ├── application-error.ts
+    │   └── infrastructure-error.ts
+    └── middleware/      # ミドルウェア
+        └── error-handler.ts
 ```
 
 ### 主要なスクリプト

@@ -7,6 +7,7 @@ export const TOKENS = {
   // Database
   EVENT_STORE: Symbol("EventStore"),
   READ_MODEL: Symbol("ReadModel"),
+  MONGO_CLIENT: Symbol("MongoClient"),
 
   // Event Bus
   EVENT_BUS: Symbol("EventBus"),

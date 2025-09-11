@@ -1,5 +1,6 @@
 import "reflect-metadata";
 
+import type { MongoClient } from "mongodb";
 import type mysql from "mysql2/promise";
 import { container } from "tsyringe";
 import { BalanceProjectionHandler } from "../../application/event-handlers/balance-projection-handler";
@@ -28,6 +29,9 @@ export async function initializeContainer(): Promise<void> {
   await eventStore.connect();
   container.registerInstance(TOKENS.EVENT_STORE, eventStore);
 
+  // MongoClient（EventRepositoryで使用）
+  container.registerInstance<MongoClient>(TOKENS.MONGO_CLIENT, eventStore.getClient());
+
   // EventBus（シングルトン）
   const redisConfig = config.getRedisConfig();
   const eventBus = new EventBus(redisConfig.host, redisConfig.port);
@@ -36,7 +40,7 @@ export async function initializeContainer(): Promise<void> {
 
   // EventRepository
   container.register<IEventRepository>(TOKENS.EVENT_REPOSITORY, {
-    useFactory: () => new EventRepository(container.resolve(TOKENS.EVENT_STORE)),
+    useFactory: () => new EventRepository(container.resolve<MongoClient>(TOKENS.MONGO_CLIENT)),
   });
 
   // ProjectionRepository
