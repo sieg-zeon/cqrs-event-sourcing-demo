@@ -70,7 +70,7 @@ cp .env.example .env
 ### 3. Dockerコンテナの起動
 
 ```bash
-npm run docker:up
+pnpm exec vp run docker:up
 ```
 
 これにより以下のコンテナが起動します：
@@ -84,20 +84,20 @@ npm run docker:up
 #### 全サービスを一括起動（推奨）
 
 ```bash
-npm run dev
+pnpm exec vp run dev
 ```
 
 #### 個別に起動する場合
 
 ```bash
 # Command API (Port 3010)
-npm run dev:command
+pnpm exec vp run dev:command
 
 # Query API (Port 3011)
-npm run dev:query
+pnpm exec vp run dev:query
 
 # Projection Service
-npm run dev:projection
+pnpm exec vp run dev:projection
 ```
 
 ## 🧪 テスト
@@ -112,13 +112,13 @@ npm run dev:projection
 
 ```bash
 # ユニットテストの実行
-npm run test:unit
+pnpm exec vp run test:unit
 
 # 監視モードでユニットテストを実行
-npm run test:watch
+pnpm exec vp run test:watch
 
 # カバレッジレポート付きでユニットテストを実行
-npm run test:coverage
+pnpm exec vp run test:coverage
 ```
 
 **カバレッジ**: Domain層とApplication層のビジネスロジックは100%のカバレッジを達成
@@ -129,7 +129,7 @@ npm run test:coverage
 
 ```bash
 # E2Eテストの実行（サービス自動起動）
-npm run test:e2e
+pnpm exec vp run test:e2e
 ```
 
 #### 全テスト実行
@@ -137,7 +137,7 @@ npm run test:e2e
 ユニットテストとE2Eテストを順次実行：
 
 ```bash
-npm run test
+pnpm exec vp run test
 ```
 
 ### 自動テストシナリオ
@@ -145,7 +145,7 @@ npm run test
 完全な動作シナリオを自動実行：
 
 ```bash
-npm run test:scenario
+pnpm exec vp run test:scenario
 ```
 
 ### 手動テスト
@@ -177,7 +177,7 @@ curl "http://localhost:3011/balance?account_id=account-1"
 MongoDB（Event Store）とMySQL（Read Model）の現在の状態を確認：
 
 ```bash
-npm run db:status
+pnpm exec vp run db:status
 ```
 
 このコマンドは以下の情報を表示します：
@@ -260,15 +260,15 @@ src/
 ### 主要なスクリプト
 
 ```bash
-npm run dev             # 全サービス起動
-npm run build           # TypeScriptビルド
-npm run lint            # Lintチェック
-npm run test            # テスト実行
-npm run docker:up       # Docker起動
-npm run docker:down     # Docker停止
-npm run db:status       # データベース状態確認
-npm run db:init         # データベース初期化
-npm run db:init:sample  # サンプルデータ付きで初期化
+pnpm exec vp run dev             # 全サービス起動
+pnpm exec vp run build           # TypeScriptビルド
+pnpm exec vp run check           # 整形、lint、型チェック
+pnpm exec vp run test            # テスト実行
+pnpm exec vp run docker:up       # Docker起動
+pnpm exec vp run docker:down     # Docker停止
+pnpm exec vp run db:status       # データベース状態確認
+pnpm exec vp run db:init         # データベース初期化
+pnpm exec vp run db:init:sample  # サンプルデータ付きで初期化
 ```
 
 ## 🏗️ テストアーキテクチャ
@@ -301,9 +301,9 @@ tests/
 
 ### テスト実行のタイミング
 
-1. **開発時**: `npm run test:watch`で継続的にフィードバック
-2. **コミット前**: `npm run test:unit`で高速に検証
-3. **プルリクエスト**: `npm run test`で全テストを実行
+1. **開発時**: `pnpm exec vp run test:watch`で継続的にフィードバック
+2. **コミット前**: `pnpm exec vp run test:unit`で高速に検証
+3. **プルリクエスト**: `pnpm exec vp run test`で全テストを実行
 4. **デプロイ前**: E2Eテストを含む完全なテストスイートを実行
 
 ## 📝 ライセンス

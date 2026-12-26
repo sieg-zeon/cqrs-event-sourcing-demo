@@ -1,6 +1,6 @@
 import "reflect-metadata";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { WithdrawUsecase } from "../../../../src/application/usecase/withdraw-usecase";
 import type { DomainEvent } from "../../../../src/domain/events.type";
 import type { IEventRepository } from "../../../../src/domain/repository/event-repository.interface";

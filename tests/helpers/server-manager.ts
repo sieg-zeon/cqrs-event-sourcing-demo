@@ -37,8 +37,18 @@ export class ServerManager {
 
     // Start HTTP services in parallel
     await Promise.all([
-      this.startServer("Command API", "pnpm run dev:command", CONFIG.PORTS.COMMAND_API, "/health"),
-      this.startServer("Query API", "pnpm run dev:query", CONFIG.PORTS.QUERY_API, "/health"),
+      this.startServer(
+        "Command API",
+        "tsx watch src/presentation/api/command-api.ts",
+        CONFIG.PORTS.COMMAND_API,
+        "/health",
+      ),
+      this.startServer(
+        "Query API",
+        "tsx watch src/presentation/api/query-api.ts",
+        CONFIG.PORTS.QUERY_API,
+        "/health",
+      ),
     ]);
 
     // Start background services

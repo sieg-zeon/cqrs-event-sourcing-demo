@@ -1,10 +1,10 @@
 {
-  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.defaultFormatter": "oxc.oxc-vscode",
   "editor.formatOnPaste": true,
   "editor.formatOnSave": true,
   "editor.formatOnType": true,
   "typescript.preferences.importModuleSpecifier": "non-relative",
-  "editor.codeActionsOnSave": ["source.organizeImports", "source.fixAll.eslint"],
+  "editor.codeActionsOnSave": ["source.organizeImports", "source.fixAll.oxc"],
   "[sql]": {
     "editor.defaultFormatter": "adpyke.vscode-sql-formatter"
   },
