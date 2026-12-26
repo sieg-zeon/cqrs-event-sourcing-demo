@@ -1,5 +1,5 @@
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import waitForExpect from "wait-for-expect";
 
 const COMMAND_API = "http://localhost:3010";

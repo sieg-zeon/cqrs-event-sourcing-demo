@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import type mysql from "mysql2/promise";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { BalanceProjectionHandler } from "../../../../src/application/event-handlers/balance-projection-handler";
 import type { IBalanceQueryService } from "../../../../src/application/query-service/balance-query-service.interface";
 import { EVENT_TYPES } from "../../../../src/domain/events.constants";

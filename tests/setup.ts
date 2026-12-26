@@ -1,4 +1,4 @@
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll } from "vite-plus/test";
 import { serverManager } from "./helpers/server-manager";
 
 // E2Eテストの場合のみサーバーを起動

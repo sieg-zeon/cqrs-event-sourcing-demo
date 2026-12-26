@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import type mysql from "mysql2/promise";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { IBalanceQueryService } from "../../../../src/application/query-service/balance-query-service.interface";
 import { GetBalanceUsecase } from "../../../../src/application/usecase/get-balance-usecase";
 
