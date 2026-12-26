@@ -78,7 +78,13 @@ export default defineConfig({
   fmt: {
     printWidth: 100,
     sortPackageJson: false,
-    ignorePatterns: ["dist", "coverage", "pnpm-lock.yaml"],
+    ignorePatterns: [
+      // git のグローバル設定で除外されるファイルは、自動では対象から外れない
+      ".claude/settings.local.json",
+      "dist",
+      "coverage",
+      "pnpm-lock.yaml",
+    ],
   },
   test: {
     // Vitest 5 で既定が true になった。以前と同じ動作を保つ
